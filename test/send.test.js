@@ -169,3 +169,30 @@ test("unified send dispatches Telegram and QQ Bot with sanitized receipts", asyn
   await assert.rejects(() => sendNotification({ ...options, env: {} }), { code: "credential_unavailable" });
   assert.equal((await sendNotification({ ...options, env: { SERVERCHAN_SEND_KEY: "SCTabc" } })).status, "accepted");
 });
+
+for (const provider of ["telegram", "qqbot"]) {
+  test(provider + " dry-run validates the final formatted size without side effects", async () => {
+    const channel = { provider, connection: "demo", chat_id: "1", target: { type: "group", openid: "example" } };
+    const connection = { provider, token: "env:UNUSED", app_id: "1", client_secret: "env:UNUSED" };
+    const url = "https://example.com";
+    const prefix = provider === "qqbot" ? "## A" : "A";
+    const size = 4096 - prefix.length - url.length - 4;
+    const plan = length => sendNotification({
+      config: { version: 1, channels: { demo: channel }, connections: { demo: connection } },
+      request: request({
+        destination: { kind: "channel", name: "demo" },
+        message: { title: "A", format: "markdown", body: "x".repeat(length), url },
+      }),
+      dryRun: true,
+      ledgerPath: "/must/not/be/opened.json",
+      env: new Proxy({}, { get() { throw new Error("secret accessed"); } }),
+      fetchImpl: async () => { throw new Error("network accessed"); },
+    });
+    for (const length of [size - 1, size]) {
+      const result = await plan(length);
+      assert.equal(result.status, "ready");
+      assert.ok(result.attempts[0].transformations.includes("url_appended_to_body"));
+    }
+    await assert.rejects(plan(size + 1), { code: "unsupported_content" });
+  });
+}

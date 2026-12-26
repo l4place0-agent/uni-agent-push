@@ -7,8 +7,7 @@ export function validateTelegramToken(token) {
   return token;
 }
 
-export function prepareTelegram({ token, channel, message }) {
-  validateTelegramToken(token);
+export function prepareTelegramContent({ channel, message }) {
   const transformations = ["title_prefixed_to_body"];
   let text = `${message.title}\n\n${message.body}`;
   if (message.format === "markdown") transformations.push("markdown_rendered_as_plain");
@@ -24,7 +23,15 @@ export function prepareTelegram({ token, channel, message }) {
   if (channel.disable_link_preview) body.link_preview_options = { is_disabled: true };
   if (channel.silent) body.disable_notification = true;
   if (channel.protect_content) body.protect_content = true;
-  return { endpoint: `https://api.telegram.org/bot${token}/sendMessage`, body, transformations };
+  return { body, transformations };
+}
+
+export function prepareTelegram({ token, channel, message }) {
+  validateTelegramToken(token);
+  return {
+    endpoint: `https://api.telegram.org/bot${token}/sendMessage`,
+    ...prepareTelegramContent({ channel, message }),
+  };
 }
 
 async function telegramCall(endpoint, body, fetchImpl, timeoutMs = 8000) {

@@ -2,18 +2,19 @@ import { requestFingerprint } from "./canonical.js";
 import { UniPushError } from "./errors.js";
 import { Ledger } from "./ledger.js";
 import { prepareServerChan, sendPreparedServerChan } from "./providers/serverchan.js";
-import { prepareTelegram, sendPreparedTelegram } from "./providers/telegram.js";
+import { prepareTelegram, prepareTelegramContent, sendPreparedTelegram } from "./providers/telegram.js";
 import { prepareQQBot, sendQQBot } from "./providers/qqbot.js";
 import { assertValidRequest, resolveRoute } from "./request.js";
 import { resolveSecret } from "./secrets.js";
 
 function dryRunResult(request, fingerprint, route) {
   const provider = route.channel.provider;
-  const transformations = provider === "serverchan" ? [] : ["title_prefixed_to_body"];
-  if (request.message.format === "markdown" && provider === "telegram") transformations.push("markdown_rendered_as_plain");
-  if (request.message.url) transformations.push("url_appended_to_body");
-  if (provider !== "serverchan" && request.message.summary) transformations.push("summary_omitted");
-  if (provider !== "serverchan" && request.message.tags?.length) transformations.push("tags_omitted");
+  const input = { channel: route.channel, message: request.message };
+  // Render through the same secret-free builders used during delivery.
+  let transformations;
+  if (provider === "telegram") transformations = prepareTelegramContent(input).transformations;
+  else if (provider === "qqbot") transformations = prepareQQBot(input).transformations;
+  else transformations = request.message.url ? ["url_appended_to_body"] : [];
   return {
     schema_version: 1,
     operation: "dry_run",
